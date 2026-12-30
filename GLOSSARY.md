@@ -5,7 +5,7 @@ Tracks a personal list of supermarket and drugstore products across stores and r
 ## Language
 
 **Bonus**:
-A temporary price reduction a store offers on a product, as that store labels it (AH "bonus", Kruidvat "actie", bol "deal" or "in prijs verlaagd"). A permanently low price, a list-price comparison (bol "adviesprijs") or a different-condition offer (bol "Outlet") is not a bonus.
+A temporary price reduction a store offers on a product. A permanently low price, a list-price comparison or a different-condition offer is not a bonus.
 _Avoid_: Korting, deal, actie, promotion
 
 **Saved product**:
@@ -17,5 +17,5 @@ A user-chosen label that bundles interchangeable saved products (across stores) 
 _Avoid_: Category (that is the store's own classification)
 
 **Paused**:
-A saved product the user does not need for now: it is still tracked, but its bonus is not reported until the user resumes it.
+A saved product that is still tracked, but whose bonus the user does not want reported for now.
 _Avoid_: Snoozed, muted, disabled, inactive
