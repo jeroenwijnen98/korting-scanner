@@ -5,6 +5,7 @@
  * @typedef {import('../../src/types.ts').Product} Product
  * @typedef {import('../../src/types.ts').StoreName} StoreName
  * @typedef {import('../../src/types.ts').CheckSummary} CheckSummary
+ * @typedef {import('../../src/types.ts').BonusOverview} BonusOverview
  */
 
 /**
@@ -55,8 +56,12 @@
  *   pauses every member while any is unpaused, else resumes them all; does
  *   not throw, failures are in the result
  * @property {(id: string) => Promise<void>} remove
- * @property {(summary: CheckSummary) => void} setCheckSummary records what the
- *   last bonus check said, replacing the check before it
+ * @property {(check: BonusOverview) => void} recordCheck records the last
+ *   bonus check's answer (its bonus products and summary), replacing the check
+ *   before it
+ * @property {() => BonusOverview} bonusOverview the last bonus check's bonus
+ *   products as the list has them now: each with its live product group, the
+ *   paused and removed saved products left out; empty before a check
  * @property {() => CheckSummary} checkSummary as recorded by the last bonus
  *   check; nothing down or gone before one
  * @property {(id: string) => 'gone' | 'storeDown' | null} checkStatus what the
@@ -78,8 +83,8 @@
 export function createSavedProductList(api) {
   /** @type {SavedProduct[]} */
   let list = [];
-  /** @type {CheckSummary} */
-  let lastCheck = { storesDown: [], unchecked: [], gone: [] };
+  /** @type {BonusOverview} */
+  let lastCheck = { bonusProducts: [], summary: { storesDown: [], unchecked: [], gone: [] } };
   /** @type {Set<() => void>} */
   const listeners = new Set();
 
@@ -160,14 +165,22 @@ export function createSavedProductList(api) {
       list = list.filter(s => s.id !== id);
       notify();
     },
-    setCheckSummary(summary) {
-      lastCheck = summary;
+    recordCheck(check) {
+      lastCheck = check;
       notify();
     },
-    checkSummary: () => lastCheck,
+    bonusOverview() {
+      const byId = new Map(list.map(s => [s.id, s]));
+      const bonusProducts = lastCheck.bonusProducts.flatMap(product => {
+        const saved = byId.get(product.savedId);
+        return saved && !saved.paused ? [{ ...product, productGroup: saved.productGroup || null }] : [];
+      });
+      return { bonusProducts, summary: lastCheck.summary };
+    },
+    checkSummary: () => lastCheck.summary,
     checkStatus(id) {
-      if (lastCheck.gone.includes(id)) return 'gone';
-      if (lastCheck.unchecked.includes(id)) return 'storeDown';
+      if (lastCheck.summary.gone.includes(id)) return 'gone';
+      if (lastCheck.summary.unchecked.includes(id)) return 'storeDown';
       return null;
     },
     merge(products) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSavedProductList } from '../public/js/savedProducts.js';
 import type { NewSavedProduct } from '../public/js/savedProducts.js';
 import { saved } from './savedProduct.ts';
-import type { Product, SavedProduct } from '../src/types.ts';
+import type { CheckSummary, OverviewProduct, Product, SavedProduct } from '../src/types.ts';
 
 /**
  * A fake api.js over an in-memory server list; `fail` makes the edits throw,
@@ -213,19 +213,79 @@ test('a product group set by one view is seen by a second listener (the other vi
   assert.deepEqual(list.productGroups(), ['koffie']);
 });
 
+/** A saved product on bonus as GET /api/bonus answers it, with its product group at the check. */
+function onBonus(savedId: string, productGroup: string | null): OverviewProduct {
+  const [store, productId] = savedId.split('-') as [Product['store'], string];
+  return { ...searchResult(store, productId), isBonus: true, bonusMechanism: '1+1 gratis', savedId, productGroup };
+}
+
+/** A bonus check's answer: its bonus products and summary. */
+function check(bonusProducts: OverviewProduct[], summary: CheckSummary = { storesDown: [], unchecked: [], gone: [] }) {
+  return { bonusProducts, summary };
+}
+
+/** The bonus overview as [saved id, product group] pairs. */
+function overview(list: { bonusOverview: () => { bonusProducts: OverviewProduct[] } }) {
+  return list.bonusOverview().bonusProducts.map(p => [p.savedId, p.productGroup]);
+}
+
+test('the bonus overview is empty before any check', async () => {
+  const { list } = await loaded([saved('ah-1', null)]);
+  assert.deepEqual(list.bonusOverview(), { bonusProducts: [], summary: { storesDown: [], unchecked: [], gone: [] } });
+});
+
+test('the bonus overview lists the recorded check\'s bonus products and notifies', async () => {
+  const { list, changes } = await loaded([saved('ah-1', null), saved('dirk-2', 'koffie')]);
+  const summary: CheckSummary = { storesDown: ['bol'], unchecked: [], gone: [] };
+  list.recordCheck(check([onBonus('ah-1', null), onBonus('dirk-2', 'koffie')], summary));
+  assert.deepEqual(overview(list), [['ah-1', null], ['dirk-2', 'koffie']]);
+  assert.equal(list.bonusOverview().bonusProducts[1].bonusMechanism, '1+1 gratis');
+  assert.deepEqual(list.bonusOverview().summary, summary);
+  assert.equal(changes(), 2);
+
+  list.recordCheck(check([onBonus('dirk-2', 'koffie')]));
+  assert.deepEqual(overview(list), [['dirk-2', 'koffie']], 'the next check replaces the last');
+});
+
+test('a product paused after the check leaves the bonus overview and comes back on resume', async () => {
+  const { list } = await loaded([saved('ah-1', null), saved('dirk-2', null)]);
+  list.recordCheck(check([onBonus('ah-1', null), onBonus('dirk-2', null)]));
+  await list.setPaused('ah-1', true);
+  assert.deepEqual(overview(list), [['dirk-2', null]]);
+  await list.setPaused('ah-1', false);
+  assert.deepEqual(overview(list), [['ah-1', null], ['dirk-2', null]]);
+});
+
+test('a product regrouped after the check shows under its new group in the bonus overview', async () => {
+  const { list } = await loaded([saved('ah-1', 'koffie'), saved('dirk-2', null)]);
+  list.recordCheck(check([onBonus('ah-1', 'koffie'), onBonus('dirk-2', null)]));
+  await list.setProductGroup('ah-1', 'thee');
+  await list.setProductGroup('dirk-2', 'koffie');
+  assert.deepEqual(overview(list), [['ah-1', 'thee'], ['dirk-2', 'koffie']]);
+  await list.setProductGroup('ah-1', '');
+  assert.deepEqual(overview(list), [['ah-1', null], ['dirk-2', 'koffie']]);
+});
+
+test('a product removed after the check is gone from the bonus overview', async () => {
+  const { list } = await loaded([saved('ah-1', null), saved('dirk-2', null)]);
+  list.recordCheck(check([onBonus('ah-1', null), onBonus('dirk-2', null)]));
+  await list.remove('ah-1');
+  assert.deepEqual(overview(list), [['dirk-2', null]]);
+});
+
 test('the last check status: gone, store down, and a later check clearing both', async () => {
   const { list, changes } = await loaded([saved('ah-1', null), saved('dirk-2', null), saved('bol-3', null)]);
   assert.deepEqual(list.checkSummary(), { storesDown: [], unchecked: [], gone: [] }, 'nothing down or gone before a check');
   assert.equal(list.checkStatus('dirk-2'), null);
 
-  list.setCheckSummary({ storesDown: ['bol'], unchecked: ['bol-3'], gone: ['dirk-2'] });
+  list.recordCheck(check([], { storesDown: ['bol'], unchecked: ['bol-3'], gone: ['dirk-2'] }));
   assert.equal(list.checkStatus('ah-1'), null, 'observed');
   assert.equal(list.checkStatus('dirk-2'), 'gone');
   assert.equal(list.checkStatus('bol-3'), 'storeDown');
   assert.deepEqual(list.checkSummary(), { storesDown: ['bol'], unchecked: ['bol-3'], gone: ['dirk-2'] });
   assert.equal(changes(), 2, 'listeners re-render the check status');
 
-  list.setCheckSummary({ storesDown: [], unchecked: [], gone: [] });
+  list.recordCheck(check([]));
   assert.equal(list.checkStatus('dirk-2'), null, 'the next check replaces the last');
   assert.equal(list.checkStatus('bol-3'), null);
   assert.equal(changes(), 3);
@@ -233,7 +293,7 @@ test('the last check status: gone, store down, and a later check clearing both',
 
 test('the last check status survives a reload of the list', async () => {
   const { list } = await loaded([saved('ah-1', null)]);
-  list.setCheckSummary({ storesDown: ['ah'], unchecked: ['ah-1'], gone: [] });
+  list.recordCheck(check([], { storesDown: ['ah'], unchecked: ['ah-1'], gone: [] }));
   await list.load();
   assert.equal(list.checkStatus('ah-1'), 'storeDown');
 });

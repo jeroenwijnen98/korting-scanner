@@ -10,13 +10,18 @@ import { storesDownNotice } from '../utils/checkSummary.js';
 import { savedList } from '../savedList.js';
 import { openSavedProductDetail } from '../savedProductDetail.js';
 
-/**
- * @typedef {import('../../../src/types.ts').OverviewProduct} OverviewProduct
- */
-
 const panel = document.getElementById('panel-on-sale');
+/** @type {string | null} GROCER_URL from the last bonus check; without it no Toevoegen */
+let grocerUrl = null;
+// Whether the panel shows the bonus overview, not the loading state, an error
+// or a saved product's detail: only then does a list change redraw it.
+let showingOverview = false;
+savedList.onChange(() => {
+  if (showingOverview) render();
+});
 
 export async function initOnSale() {
+  showingOverview = false;
   panel.innerHTML = '<div class="loading-state"><div class="spinner"></div><p>Bonus checken...</p></div>';
 
   // Animate refresh button
@@ -27,10 +32,10 @@ export async function initOnSale() {
     const [bonusData] = await Promise.all([getBonus(), savedList.load()]);
     refreshBtn.classList.remove('refreshing');
 
-    const { bonusProducts, summary, grocerUrl } = bonusData;
-    savedList.setCheckSummary(summary);
+    grocerUrl = bonusData.grocerUrl;
+    savedList.recordCheck(bonusData);
 
-    render(bonusProducts, grocerUrl);
+    render();
   } catch (err) {
     refreshBtn.classList.remove('refreshing');
     showToast('Kon bonus niet laden', 'error');
@@ -42,17 +47,6 @@ export async function initOnSale() {
       </div>
     `;
   }
-}
-
-/**
- * The bonus product with its product group as the saved-product list has it
- * now, which may have changed since the bonus check.
- * @param {OverviewProduct} product
- * @returns {OverviewProduct}
- */
-function withListGroup(product) {
-  const saved = savedList.get(product.savedId);
-  return saved ? { ...product, productGroup: saved.productGroup || null } : product;
 }
 
 /**
@@ -69,12 +63,11 @@ function storesDownBanner() {
   return banner;
 }
 
-/**
- * @param {OverviewProduct[]} bonusProducts
- * @param {string | null} [grocerUrl] GROCER_URL; without it no Toevoegen
- */
-function render(bonusProducts, grocerUrl = null) {
+/** Draws the saved-product list's bonus overview. */
+function render() {
+  showingOverview = true;
   panel.innerHTML = '';
+  const { bonusProducts } = savedList.bonusOverview();
 
   const downBanner = storesDownBanner();
   if (downBanner) panel.appendChild(downBanner);
@@ -103,15 +96,15 @@ function render(bonusProducts, grocerUrl = null) {
     return;
   }
 
-  renderGroupedSections(panel, bonusProducts.map(withListGroup), product => {
+  renderGroupedSections(panel, bonusProducts, product => {
     const card = createProductCard(product, {
       showBonus: true,
       bonusAction: createBonusAction(product, grocerUrl),
     });
-    card.addEventListener('click', () => openSavedProductDetail(product.savedId, {
-      panel,
-      onBack: () => render(bonusProducts, grocerUrl),
-    }));
+    card.addEventListener('click', () => {
+      showingOverview = false;
+      openSavedProductDetail(product.savedId, { panel, onBack: render });
+    });
     return card;
   });
 }
