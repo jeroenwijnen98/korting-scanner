@@ -1,4 +1,5 @@
 node_modules/
+.worktrees/
 src/data/
 .DS_Store
 .env
