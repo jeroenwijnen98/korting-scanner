@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSavedProductList } from '../public/js/savedProducts.js';
-import type { NewSavedProduct } from '../public/js/savedProducts.js';
+import type { NewSavedProduct, SavedProductList } from '../public/js/savedProducts.js';
 import { saved } from './savedProduct.ts';
 import type { CheckSummary, OverviewProduct, Product, SavedProduct } from '../src/types.ts';
 
@@ -225,7 +225,7 @@ function check(bonusProducts: OverviewProduct[], summary: CheckSummary = { store
 }
 
 /** The bonus overview as [saved id, product group] pairs. */
-function overview(list: { bonusOverview: () => { bonusProducts: OverviewProduct[] } }) {
+function overview(list: SavedProductList) {
   return list.bonusOverview().bonusProducts.map(p => [p.savedId, p.productGroup]);
 }
 
