@@ -6,7 +6,6 @@ import { showToast } from '../components/toast.js';
 import { renderGroupedSections } from '../components/groupedSections.js';
 import { errorMessage } from '../utils/errorMessage.js';
 import { escapeHtml } from '../utils/format.js';
-import { storesDownNotice } from '../utils/checkSummary.js';
 import { savedList } from '../savedList.js';
 import { openSavedProductDetail } from '../savedProductDetail.js';
 
@@ -50,16 +49,17 @@ export async function initOnSale() {
 }
 
 /**
- * A banner naming the stores the last bonus check could not reach: their
- * saved products may be on bonus, or gone, without the overview knowing.
+ * A banner for one of the last bonus check's notices; null without one.
+ * @param {string} className
+ * @param {string} label
+ * @param {string | null} notice
  * @returns {HTMLElement | null}
  */
-function storesDownBanner() {
-  const notice = storesDownNotice(savedList.checkSummary());
+function noticeBanner(className, label, notice) {
   if (!notice) return null;
   const banner = document.createElement('div');
-  banner.className = 'unreachable-banner';
-  banner.innerHTML = `<strong>Niet bereikbaar:</strong> ${escapeHtml(notice)}`;
+  banner.className = className;
+  banner.innerHTML = `<strong>${escapeHtml(label)}</strong> ${escapeHtml(notice)}`;
   return banner;
 }
 
@@ -67,22 +67,14 @@ function storesDownBanner() {
 function render() {
   showingOverview = true;
   panel.innerHTML = '';
-  const { bonusProducts } = savedList.bonusOverview();
+  const { bonusProducts, notices } = savedList.bonusOverview();
 
-  const downBanner = storesDownBanner();
+  // The stores that were down: their saved products may be on bonus, or gone,
+  // without the overview knowing
+  const downBanner = noticeBanner('unreachable-banner', 'Niet bereikbaar:', notices.storesDown);
   if (downBanner) panel.appendChild(downBanner);
-
-  // Warning banner for unavailable products
-  const notFound = savedList.checkSummary().gone;
-  if (notFound.length > 0) {
-    const unavailableNames = notFound
-      .map(id => savedList.get(id)?.title || id)
-      .join(', ');
-    const banner = document.createElement('div');
-    banner.className = 'unavailable-banner';
-    banner.innerHTML = `<strong>Niet meer beschikbaar:</strong> ${escapeHtml(unavailableNames)}`;
-    panel.appendChild(banner);
-  }
+  const goneBanner = noticeBanner('unavailable-banner', 'Niet meer beschikbaar:', notices.gone);
+  if (goneBanner) panel.appendChild(goneBanner);
 
   if (bonusProducts.length === 0) {
     // Appended, not set: the banners above stay

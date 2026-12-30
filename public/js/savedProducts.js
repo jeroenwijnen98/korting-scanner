@@ -1,4 +1,5 @@
 // @ts-check
+import { goneNotice, storesDownNotice } from './utils/checkSummary.js';
 
 /**
  * @typedef {import('../../src/types.ts').SavedProduct} SavedProduct
@@ -6,6 +7,16 @@
  * @typedef {import('../../src/types.ts').StoreName} StoreName
  * @typedef {import('../../src/types.ts').CheckSummary} CheckSummary
  * @typedef {import('../../src/types.ts').BonusOverview} BonusOverview
+ * @typedef {import('../../src/types.ts').OverviewProduct} OverviewProduct
+ */
+
+/**
+ * The last bonus check as On sale shows it.
+ * @typedef {object} ListBonusOverview
+ * @property {OverviewProduct[]} bonusProducts
+ * @property {{ storesDown: string | null, gone: string | null }} notices the
+ *   check's stores-down notice and gone notice (see checkSummary.js); null
+ *   when no store was down, or nothing gone
  */
 
 /**
@@ -59,9 +70,10 @@
  * @property {(check: BonusOverview) => void} recordCheck records the last
  *   bonus check's answer (its bonus products and summary), replacing the check
  *   before it
- * @property {() => BonusOverview} bonusOverview the last bonus check's bonus
- *   products as the list has them now: each with its live product group, the
- *   paused and removed saved products left out; empty before a check
+ * @property {() => ListBonusOverview} bonusOverview the last bonus check's
+ *   bonus products as the list has them now: each with its live product group,
+ *   the paused and removed saved products left out; and its notices. Empty, and
+ *   both notices null, before a check
  * @property {() => CheckSummary} checkSummary as recorded by the last bonus
  *   check; nothing down or gone before one
  * @property {(id: string) => 'gone' | 'storeDown' | null} checkStatus what the
@@ -175,7 +187,11 @@ export function createSavedProductList(api) {
         const saved = byId.get(product.savedId);
         return saved && !saved.paused ? [{ ...product, productGroup: saved.productGroup || null }] : [];
       });
-      return { bonusProducts, summary: lastCheck.summary };
+      const notices = {
+        storesDown: storesDownNotice(lastCheck.summary),
+        gone: goneNotice(lastCheck.summary, list),
+      };
+      return { bonusProducts, notices };
     },
     checkSummary: () => lastCheck.summary,
     checkStatus(id) {

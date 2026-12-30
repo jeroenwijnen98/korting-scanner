@@ -231,7 +231,19 @@ function overview(list: SavedProductList) {
 
 test('the bonus overview is empty before any check', async () => {
   const { list } = await loaded([saved('ah-1', null)]);
-  assert.deepEqual(list.bonusOverview(), { bonusProducts: [], summary: { storesDown: [], unchecked: [], gone: [] } });
+  assert.deepEqual(list.bonusOverview(), { bonusProducts: [], notices: { storesDown: null, gone: null } });
+});
+
+test('the bonus overview carries the recorded check\'s stores-down and gone notices', async () => {
+  const { list } = await loaded([{ ...saved('ah-1', null), title: 'Koffiebonen' }, saved('bol-3', null)]);
+  list.recordCheck(check([], { storesDown: ['bol'], unchecked: ['bol-3'], gone: ['ah-1', 'dirk-2'] }));
+  assert.deepEqual(list.bonusOverview().notices, {
+    storesDown: 'bol. Bonus van 1 product onbekend.',
+    gone: 'Koffiebonen, dirk-2',
+  });
+
+  list.recordCheck(check([]));
+  assert.deepEqual(list.bonusOverview().notices, { storesDown: null, gone: null }, 'the next check replaces the last');
 });
 
 test('the bonus overview lists the recorded check\'s bonus products and notifies', async () => {
@@ -240,7 +252,7 @@ test('the bonus overview lists the recorded check\'s bonus products and notifies
   list.recordCheck(check([onBonus('ah-1', null), onBonus('dirk-2', 'koffie')], summary));
   assert.deepEqual(overview(list), [['ah-1', null], ['dirk-2', 'koffie']]);
   assert.equal(list.bonusOverview().bonusProducts[1].bonusMechanism, '1+1 gratis');
-  assert.deepEqual(list.bonusOverview().summary, summary);
+  assert.deepEqual(list.checkSummary(), summary);
   assert.equal(changes(), 2);
 
   list.recordCheck(check([onBonus('dirk-2', 'koffie')]));

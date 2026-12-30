@@ -7,6 +7,7 @@ import { STORES } from './stores.js';
 
 /**
  * @typedef {import('../../../src/types.ts').CheckSummary} CheckSummary
+ * @typedef {import('../../../src/types.ts').SavedProduct} SavedProduct
  */
 
 /**
@@ -20,4 +21,18 @@ export function storesDownNotice(summary) {
   if (summary.storesDown.length === 0) return null;
   const labels = summary.storesDown.map(store => STORES[store].label);
   return `${labels.join(', ')}. Bonus van ${productCount(summary.unchecked.length)} onbekend.`;
+}
+
+/**
+ * What follows "Niet meer beschikbaar:" for a check whose saved products are
+ * gone, e.g. "Koffiebonen, Thee": each by its title in savedProducts, or by
+ * its id when they do not hold it. Null when nothing is gone.
+ * @param {CheckSummary} summary
+ * @param {Pick<SavedProduct, 'id' | 'title'>[]} savedProducts
+ * @returns {string | null}
+ */
+export function goneNotice(summary, savedProducts) {
+  if (summary.gone.length === 0) return null;
+  const titles = new Map(savedProducts.map(p => [p.id, p.title]));
+  return summary.gone.map(id => titles.get(id) || id).join(', ');
 }
