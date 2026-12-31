@@ -6,8 +6,9 @@ set -e
 cd "$(dirname "$0")"
 rm -rf /Applications/KortingScanner.app
 cp -R KortingScanner.app /Applications/KortingScanner.app
-# sign-app (~/Developer/standards) signs with one fixed local identity, so macOS
-# keeps the app's permissions across updates. By full path: a hook or launchd may
-# have a bare PATH.
+# sign-app (~/Developer/standards) signs with the one fixed local identity all
+# these apps share. It likely does not make permissions stick here: the executable
+# is a script, and macOS then holds /bin/bash responsible, not the bundle.
+# By full path: a hook or launchd may have a bare PATH.
 "$HOME/.local/bin/sign-app" /Applications/KortingScanner.app
 echo "Installed /Applications/KortingScanner.app"
